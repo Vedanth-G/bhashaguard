@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Environment & Secrets
+.env
+backend/.env
+*.local
+
+# Local SQLite database (auto-seeded on first boot)
+*.db
+*.db-wal
+*.db-shm
+
+# Frontend dependencies & build artifacts
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
