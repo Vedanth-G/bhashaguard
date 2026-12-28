@@ -31,7 +31,7 @@ export function DiffDrawer({ result, pairedAfterResult, onClose }: DiffDrawerPro
       if (e.key === 'Tab' && dialogRef.current) {
         const focusable = Array.from(
           dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-        ).filter((el) => el.offsetParent !== null)
+        ).filter((el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true')
         if (focusable.length === 0) return
         const first = focusable[0]
         const last = focusable[focusable.length - 1]

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from backend.api.deps import require_api_key
+from backend.api.deps import rate_limit_paid_endpoints, require_api_key
 from backend.db import PatchRule, TestRun, get_db
 from backend.schemas import (
     ComparisonResponse,
@@ -43,7 +43,7 @@ def get_run(run_id: str, db: Session = Depends(get_db)) -> TestRunSummary:
 @router.post(
     "/runs/benchmark",
     response_model=TestRunSummary,
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit_paid_endpoints)],
 )
 def trigger_benchmark_run(body: RunBenchmarkRequest, db: Session = Depends(get_db)) -> TestRunSummary:
     active_patches = (

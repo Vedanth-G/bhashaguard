@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     # Optional API key guarding mutating/run endpoints (env: BHASHAGUARD_API_KEY).
     # Leave blank for frictionless local demo setup; set before public deployment.
     bhashaguard_api_key: str = ""
+    # Basic sliding-window rate limit (requests/minute per client IP) for model-calling endpoints.
+    rate_limit_per_minute: int = 30
 
     # LLM Adapter settings: demo | gemini | openai | groq
     llm_provider: str = "demo"

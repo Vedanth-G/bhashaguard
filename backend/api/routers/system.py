@@ -25,7 +25,7 @@ def health(db: Session = Depends(get_db)) -> dict[str, Any]:
     return {
         "status": "ok",
         "app": "BhashaGuard",
-        "team": "Team Alven · GHCI 27 Hackathon (PS3)",
+        "team": "Team Alven",
         "benchmark_items": bench_count,
         "total_runs": runs_count,
         "total_patches": patches_count,

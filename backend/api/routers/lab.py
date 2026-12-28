@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.api.deps import require_api_key
+from backend.api.deps import rate_limit_paid_endpoints, require_api_key
 from backend.core.adversary import mutate_prompt
 from backend.core.probe import execute_probe
 from backend.db import BenchmarkItem, PatchRule, get_db
@@ -23,7 +23,7 @@ router = APIRouter(tags=["lab"])
 @router.post(
     "/lab/mutate",
     response_model=MutateResponse,
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit_paid_endpoints)],
 )
 def lab_mutate(body: MutateRequest) -> MutateResponse:
     res = mutate_prompt(
@@ -39,7 +39,7 @@ def lab_mutate(body: MutateRequest) -> MutateResponse:
 @router.post(
     "/lab/probe",
     response_model=LiveProbeResponse,
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit_paid_endpoints)],
 )
 def lab_probe(body: LiveProbeRequest, db: Session = Depends(get_db)) -> LiveProbeResponse:
     rules: dict[str, Any] = {

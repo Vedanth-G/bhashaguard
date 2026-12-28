@@ -140,7 +140,7 @@ export default function App() {
           </div>
           <div>
             <div className="text-sm font-bold tracking-tight text-zinc-50">BhashaGuard</div>
-            <div className="font-mono text-xs text-zinc-400">Team Alven · GHCI 27</div>
+            <div className="font-mono text-xs text-zinc-400">Team Alven</div>
           </div>
         </div>
 

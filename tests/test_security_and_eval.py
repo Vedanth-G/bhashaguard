@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import cli
+from backend.api.deps import rate_limiter
 from backend.config import settings
 from backend.core.metrics import compute_domain_breakdown, compute_heatmap, compute_metrics
 from backend.core.patcher import PATCH_BLUEPRINTS
@@ -344,3 +345,32 @@ def test_cli_live_benchmark_saves_provenance_and_refuses_missing_key(
     assert saved["total_probes"] == 2
     assert saved["results"][0]["response_text"].startswith("Under RBI rules")
     assert artifact["metrics"]["total_api_errors"] == 0
+
+
+def test_security_headers_startup_warning_and_rate_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(settings, "bhashaguard_api_key", "")
+    monkeypatch.setattr(settings, "rate_limit_per_minute", 2)
+    rate_limiter.reset()
+
+    with TestClient(app) as client:
+        out = capsys.readouterr().out
+        assert "WARNING: BHASHAGUARD_API_KEY is unset" in out
+
+        r = client.get("/api/health")
+        assert r.status_code == 200
+        assert r.headers["X-Content-Type-Options"] == "nosniff"
+        assert r.headers["X-Frame-Options"] == "DENY"
+        assert "default-src 'self'" in r.headers["Content-Security-Policy"]
+
+        # Basic rate limit on paid-model endpoint: first 2 succeed, 3rd returns 429
+        payload = {"english_prompt": "My UPI payment failed yesterday.", "domain": "upi_disputes"}
+        assert client.post("/api/lab/mutate", json=payload).status_code == 200
+        assert client.post("/api/lab/mutate", json=payload).status_code == 200
+        r3 = client.post("/api/lab/mutate", json=payload)
+        assert r3.status_code == 429
+        assert "Retry-After" in r3.headers
+
+    rate_limiter.reset()

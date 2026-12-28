@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from backend.api.deps import require_api_key
+from backend.api.deps import rate_limit_paid_endpoints, require_api_key
 from backend.db import PatchRule, TestRun, get_db
 from backend.schemas import (
     ApplyPatchesRequest,
@@ -98,7 +98,7 @@ def delete_patch(patch_id: str, db: Session = Depends(get_db)) -> dict[str, Any]
 @router.post(
     "/patches/synthesize",
     response_model=list[PatchRuleSchema],
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit_paid_endpoints)],
 )
 def synthesize_patches(body: SynthesizePatchesRequest, db: Session = Depends(get_db)) -> list[PatchRuleSchema]:
     run_id = body.run_id
@@ -119,7 +119,7 @@ def synthesize_patches(body: SynthesizePatchesRequest, db: Session = Depends(get
 @router.post(
     "/patches/apply-and-retest",
     response_model=ComparisonResponse,
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(require_api_key), Depends(rate_limit_paid_endpoints)],
 )
 def apply_patches_route(body: ApplyPatchesRequest, db: Session = Depends(get_db)) -> ComparisonResponse:
     return apply_patches_and_retest(body, db=db)

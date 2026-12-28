@@ -3,14 +3,29 @@
 from __future__ import annotations
 
 import json
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
+
+logger = logging.getLogger("bhashaguard")
+
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
 
 from backend.api.routes import (
     apply_patches_and_retest,
@@ -57,7 +72,7 @@ def _seed_database_if_empty() -> None:
         if existing_runs == 0:
             before = run_benchmark_suite_internal(
                 db,
-                name="GHCI-27 Unpatched Baseline (100 prompts × EN/HI/KA)",
+                name="Unpatched Baseline (100 prompts × EN/HI/KA)",
                 phase="before_patch",
                 provider="demo",
                 variants=["hinglish", "kanglish"],
@@ -69,7 +84,7 @@ def _seed_database_if_empty() -> None:
                     source_run_id=before.id,
                     retest_mode="failed_only_plus_merge",
                     provider="demo",
-                    run_name="GHCI-27 Self-Healed Retest (Closed-Loop)",
+                    run_name="Self-Healed Retest (Closed-Loop)",
                 ),
                 db=db,
             )
@@ -77,6 +92,13 @@ def _seed_database_if_empty() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    if not settings.bhashaguard_api_key.strip():
+        warning_msg = (
+            "WARNING: BHASHAGUARD_API_KEY is unset — mutating, patch, and model-run API endpoints are OPEN. "
+            "Set BHASHAGUARD_API_KEY before exposing BhashaGuard beyond localhost."
+        )
+        print(warning_msg, flush=True)
+        logger.warning(warning_msg)
     init_db()
     _seed_database_if_empty()
     yield
@@ -96,6 +118,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    # Leave Swagger/ReDoc docs usable while enforcing strict CSP on app & API responses
+    if not request.url.path.startswith(("/docs", "/redoc")):
+        response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+    return response
 
 app.include_router(api_router)
 
