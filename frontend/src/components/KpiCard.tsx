@@ -44,20 +44,24 @@ export function KpiCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{label}</p>
-          <p className="mt-0.5 font-mono text-[10px] text-zinc-500">{formulaHint}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-300">{label}</p>
+          <p className="mt-1 font-mono text-xs text-zinc-400">{formulaHint}</p>
         </div>
         {delta !== null && (
           <span
             className={`inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-xs font-semibold ${
               isNeutral
-                ? 'border-zinc-700 bg-zinc-800 text-zinc-300'
+                ? 'border-zinc-700 bg-zinc-800 text-zinc-200'
                 : isImproved
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                  : 'border-rose-500/40 bg-rose-500/15 text-rose-200'
             }`}
           >
-            {delta > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
+            {delta > 0 ? (
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
             {delta > 0 ? `+${delta}` : delta} pp
           </span>
         )}
@@ -68,30 +72,29 @@ export function KpiCard({
           {displayValue.toFixed(1)}%
         </span>
         {afterValue !== null && (
-          <span className="font-mono text-xs text-zinc-500">
+          <span className="font-mono text-xs text-zinc-400">
             from <span className="line-through">{beforeValue.toFixed(1)}%</span>
           </span>
         )}
       </div>
 
-      {/* Progress comparison bars */}
       <div className="mt-4 space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] text-zinc-400">
+        <div className="flex items-center justify-between text-xs text-zinc-300">
           <span>English baseline</span>
           <span className="font-mono text-sky-300">{englishBaseline.toFixed(1)}%</span>
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
           <div
             className="h-full rounded-full bg-sky-500/80 transition-all duration-500"
             style={{ width: `${Math.min(100, Math.max(0, englishBaseline))}%` }}
           />
         </div>
 
-        <div className="mt-2 flex items-center justify-between text-[11px] text-zinc-400">
+        <div className="mt-2 flex items-center justify-between text-xs text-zinc-300">
           <span>{afterValue !== null ? 'Patched Indic' : 'Unpatched Indic'}</span>
-          <span className="font-mono text-zinc-200">{countsText}</span>
+          <span className="font-mono text-zinc-100">{countsText}</span>
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
           <div
             className={`h-full rounded-full transition-all duration-500 ${
               isImproved ? 'bg-emerald-500' : barColor

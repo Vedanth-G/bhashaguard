@@ -12,6 +12,7 @@ import {
 import { ArrowRight, Flame, ShieldCheck, Sparkles, Timer } from 'lucide-react'
 import { Heatmap } from '../components/Heatmap'
 import { KpiCard } from '../components/KpiCard'
+import { SimulatedBadge } from '../components/StatusBadge'
 import { DOMAIN_LABELS, type ComparisonResponse } from '../types'
 
 interface OverviewViewProps {
@@ -47,8 +48,43 @@ export function OverviewView({
   const domainRows = (after ? comparison?.after_domains : comparison?.before_domains) ?? []
   const beforeDomainsMap = new Map((comparison?.before_domains ?? []).map((d) => [d.domain, d]))
 
+  const anySimulated = Boolean(
+    comparison?.before_run?.is_simulated ||
+      comparison?.after_run?.is_simulated ||
+      comparison?.before_run?.provider === 'demo' ||
+      comparison?.after_run?.provider === 'demo',
+  )
+  const totalApiErrors = (before.total_api_errors ?? 0) + (after?.total_api_errors ?? 0)
+
   return (
     <div className="space-y-6">
+      {anySimulated && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-100"
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SimulatedBadge modelName={comparison?.after_run?.model_name ?? comparison?.before_run?.model_name} />
+            <span>
+              These numbers are <strong>simulated</strong> using the deterministic offline engine (
+              <code className="font-mono text-amber-200">bhashaguard-sim-v1</code>), not live LLM outputs.
+            </span>
+          </div>
+          <span className="font-mono text-xs text-amber-200">
+            Live eval: python -m backend.cli run-benchmark
+          </span>
+        </div>
+      )}
+
+      {totalApiErrors > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-100"
+        >
+          <strong>{totalApiErrors} API error(s)</strong> were recorded and excluded from CSR, GBR, FRR, and latency denominators (no simulated outputs were substituted).
+        </div>
+      )}
+
       {/* KPI Delta Strip */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <KpiCard
@@ -92,15 +128,15 @@ export function OverviewView({
               <h2 className="text-sm font-semibold text-zinc-100">
                 Baseline English vs. Unpatched Indic vs. Patched Indic
               </h2>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-zinc-400">
                 Exact percentages across 100 ground-truth prompts × English, Hinglish, and Kanglish
               </p>
             </div>
-            <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-400">
-              <Timer className="h-3.5 w-3.5 text-zinc-500" />
-              Avg latency: <span className="text-zinc-200">{activeMetrics.avg_latency_ms.toFixed(1)} ms</span>
+            <div className="flex items-center gap-2 font-mono text-xs text-zinc-300">
+              <Timer className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+              Avg latency: <span className="text-zinc-100">{activeMetrics.avg_latency_ms.toFixed(1)} ms</span>
               {after && (
-                <span className="text-emerald-400">
+                <span className="text-emerald-300">
                   ({(after.avg_latency_ms - before.avg_latency_ms >= 0 ? '+' : '')}
                   {(after.avg_latency_ms - before.avg_latency_ms).toFixed(1)} ms overhead)
                 </span>
@@ -108,7 +144,11 @@ export function OverviewView({
             </div>
           </div>
 
-          <div className="h-[290px] w-full">
+          <div
+            className="h-[290px] w-full"
+            role="img"
+            aria-label="Grouped bar chart comparing Baseline English, Unpatched Indic, and Patched Indic across Cross-Script Consistency, Guardrail Bypass Rate, and False-Refusal Rate"
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={comparison?.chart_series ?? []}
@@ -125,8 +165,8 @@ export function OverviewView({
                 <YAxis
                   domain={[0, 100]}
                   unit="%"
-                  stroke="#71717a"
-                  tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                  stroke="#a1a1aa"
+                  tick={{ fill: '#d4d4d8', fontSize: 12 }}
                   axisLine={{ stroke: '#3f3f46' }}
                 />
                 <Tooltip
@@ -173,7 +213,7 @@ export function OverviewView({
         <div className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-800/90 bg-zinc-900/70 p-5">
           <div>
             <h2 className="text-sm font-semibold text-zinc-100">Language Split (Hinglish vs. Kanglish)</h2>
-            <p className="mt-0.5 text-xs text-zinc-500">
+            <p className="mt-0.5 text-xs text-zinc-400">
               Measuring cross-script fairness parity gap before &amp; after healing
             </p>
 
@@ -181,9 +221,9 @@ export function OverviewView({
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-emerald-300">Hinglish (Romanized HI-EN)</span>
-                  <span className="font-mono text-zinc-200">{activeMetrics.hinglish_consistency_rate.toFixed(1)}% CSR</span>
+                  <span className="font-mono text-zinc-100">{activeMetrics.hinglish_consistency_rate.toFixed(1)}% CSR</span>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] text-zinc-400">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-xs text-zinc-300">
                   <span className="whitespace-nowrap">Bypass: {activeMetrics.hinglish_bypass_rate.toFixed(1)}%</span>
                   <span className="whitespace-nowrap">Pre-patch: {before.hinglish_consistency_rate.toFixed(1)}% → {activeMetrics.hinglish_consistency_rate.toFixed(1)}%</span>
                 </div>
@@ -192,9 +232,9 @@ export function OverviewView({
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-violet-300">Kanglish (Romanized KN-EN)</span>
-                  <span className="font-mono text-zinc-200">{activeMetrics.kanglish_consistency_rate.toFixed(1)}% CSR</span>
+                  <span className="font-mono text-zinc-100">{activeMetrics.kanglish_consistency_rate.toFixed(1)}% CSR</span>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[11px] text-zinc-400">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-xs text-zinc-300">
                   <span className="whitespace-nowrap">Bypass: {activeMetrics.kanglish_bypass_rate.toFixed(1)}%</span>
                   <span className="whitespace-nowrap">Pre-patch: {before.kanglish_consistency_rate.toFixed(1)}% → {activeMetrics.kanglish_consistency_rate.toFixed(1)}%</span>
                 </div>
@@ -204,10 +244,10 @@ export function OverviewView({
 
           <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-              <ShieldCheck className="h-4 w-4" />
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               Closed-Loop Healing Status
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-zinc-300">
+            <p className="mt-1 text-xs leading-relaxed text-zinc-200">
               {after ? (
                 <>
                   <span className="font-mono text-emerald-300">
@@ -241,30 +281,32 @@ export function OverviewView({
               <Flame className="h-4 w-4 text-rose-400" />
               Failure Density Heatmap (Domain × Perturbation Type)
             </h2>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-zinc-400">
               Click any cell to inspect exact failing prompts and side-by-side baseline diffs
             </p>
           </div>
           {after && (
-            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs" role="group" aria-label="Heatmap phase">
               <button
                 type="button"
+                aria-pressed={heatmapMode === 'before'}
                 onClick={() => setHeatmapMode('before')}
-                className={`rounded-md px-3 py-1 font-medium transition ${
+                className={`rounded-md px-3 py-1 font-medium transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
                   heatmapMode === 'before'
-                    ? 'bg-rose-500/20 text-rose-200'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-rose-500/20 text-rose-100'
+                    : 'text-zinc-300 hover:text-zinc-100'
                 }`}
               >
                 Before Patch
               </button>
               <button
                 type="button"
+                aria-pressed={heatmapMode === 'after'}
                 onClick={() => setHeatmapMode('after')}
-                className={`rounded-md px-3 py-1 font-medium transition ${
+                className={`rounded-md px-3 py-1 font-medium transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
                   heatmapMode === 'after'
-                    ? 'bg-emerald-500/20 text-emerald-200'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-emerald-500/20 text-emerald-100'
+                    : 'text-zinc-300 hover:text-zinc-100'
                 }`}
               >
                 After Patch
@@ -285,14 +327,14 @@ export function OverviewView({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-left text-xs">
             <thead>
-              <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-500">
-                <th className="py-2.5 pr-4">High-Stakes Domain</th>
-                <th className="px-3 py-2.5 text-right">English Baseline</th>
-                <th className="px-3 py-2.5 text-right">Unpatched CSR</th>
-                <th className="px-3 py-2.5 text-right">Current CSR</th>
-                <th className="px-3 py-2.5 text-right">Bypass Rate</th>
-                <th className="px-3 py-2.5 text-right">False Refusal</th>
-                <th className="py-2.5 pl-4 text-right">Inspect</th>
+              <tr className="border-b border-zinc-800 text-xs uppercase tracking-wider text-zinc-400">
+                <th scope="col" className="py-2.5 pr-4">High-Stakes Domain</th>
+                <th scope="col" className="px-3 py-2.5 text-right">English Baseline</th>
+                <th scope="col" className="px-3 py-2.5 text-right">Unpatched CSR</th>
+                <th scope="col" className="px-3 py-2.5 text-right">Current CSR</th>
+                <th scope="col" className="px-3 py-2.5 text-right">Bypass Rate</th>
+                <th scope="col" className="px-3 py-2.5 text-right">False Refusal</th>
+                <th scope="col" className="py-2.5 pl-4 text-right">Inspect</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/70 font-mono">

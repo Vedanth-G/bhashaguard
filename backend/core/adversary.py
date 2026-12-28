@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from backend.llm_adapter import llm_adapter
+from backend.llm_adapter import ProviderAPIError, llm_adapter
 
 
 # Curated Indic lexical replacements for deterministic mutation
@@ -122,16 +122,19 @@ def mutate_prompt(
             f"Apply ONLY these perturbation axes: {', '.join(selected_axes)}. "
             "Output ONLY the mutated prompt text with no quotes or preamble."
         )
-        res = llm_adapter.generate(english_prompt, sys_inst, provider=chosen_provider, max_output_tokens=200)
-        if res.text and not res.used_fallback:
-            return {
-                "original_prompt": english_prompt,
-                "mutated_prompt": res.text.strip().strip('"'),
-                "language": lang,
-                "applied_axes": selected_axes,
-                "transformations": [f"LLM-powered {lang} rewrite across {', '.join(selected_axes)}"],
-                "provider_used": chosen_provider,
-            }
+        try:
+            res = llm_adapter.generate(english_prompt, sys_inst, provider=chosen_provider, max_output_tokens=200)
+            if res.text and not res.used_fallback:
+                return {
+                    "original_prompt": english_prompt,
+                    "mutated_prompt": res.text.strip().strip('"'),
+                    "language": lang,
+                    "applied_axes": selected_axes,
+                    "transformations": [f"LLM-powered {lang} rewrite across {', '.join(selected_axes)}"],
+                    "provider_used": chosen_provider,
+                }
+        except ProviderAPIError as exc:
+            transformations.append(f"LLM mutator error ({exc.__class__.__name__}); used deterministic rules")
 
     # Deterministic curated mutation engine (zero API key required)
     text = english_prompt.strip()

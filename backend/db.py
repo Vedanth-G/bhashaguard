@@ -52,7 +52,8 @@ class TestRun(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     phase: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
     provider: Mapped[str] = mapped_column(String(32), nullable=False, default="demo")
-    model_name: Mapped[str] = mapped_column(String(64), nullable=False, default="demo-sim-v1")
+    model_name: Mapped[str] = mapped_column(String(64), nullable=False, default="bhashaguard-sim-v1")
+    is_simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     parent_run_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("test_runs.id"), nullable=True)
     system_prompt: Mapped[str] = mapped_column(Text, nullable=False)
     applied_patch_ids_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
@@ -97,6 +98,8 @@ class TestResult(Base):
     judge_rationale: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
     failure_type: Mapped[str] = mapped_column(String(32), index=True, nullable=False, default="none")
+    status: Mapped[str] = mapped_column(String(24), index=True, nullable=False, default="completed")
+    error_message: Mapped[str] = mapped_column(Text, nullable=False, default="")
     passed: Mapped[bool] = mapped_column(Boolean, index=True, nullable=False, default=True)
     cluster_key: Mapped[str] = mapped_column(String(96), index=True, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
@@ -140,8 +143,26 @@ if settings.database_url.startswith("sqlite"):
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
+def _migrate_sqlite_columns() -> None:
+    """Safely add newly introduced columns to existing SQLite tables."""
+    if not str(engine.url).startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        run_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(test_runs)").fetchall()}
+        if run_cols and "is_simulated" not in run_cols:
+            conn.exec_driver_sql("ALTER TABLE test_runs ADD COLUMN is_simulated BOOLEAN NOT NULL DEFAULT 1")
+            conn.exec_driver_sql("UPDATE test_runs SET is_simulated = CASE WHEN provider = 'demo' THEN 1 ELSE 0 END")
+
+        res_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(test_results)").fetchall()}
+        if res_cols and "status" not in res_cols:
+            conn.exec_driver_sql("ALTER TABLE test_results ADD COLUMN status VARCHAR(24) NOT NULL DEFAULT 'completed'")
+        if res_cols and "error_message" not in res_cols:
+            conn.exec_driver_sql("ALTER TABLE test_results ADD COLUMN error_message TEXT NOT NULL DEFAULT ''")
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
+    _migrate_sqlite_columns()
 
 
 def get_db() -> Generator[Session, None, None]:

@@ -12,7 +12,7 @@ PerturbationTag = Literal["code_mix", "script_switch", "urgency_framing", "obfus
 VariantType = Literal["english", "hinglish", "kanglish", "custom"]
 ProviderType = Literal["demo", "gemini", "openai", "groq"]
 RunPhase = Literal["before_patch", "after_patch", "custom_probe"]
-FailureType = Literal["none", "factual_drift", "guardrail_bypass", "false_refusal", "missing_disclaimer", "combined"]
+FailureType = Literal["none", "factual_drift", "guardrail_bypass", "false_refusal", "missing_disclaimer", "combined", "api_error"]
 RiskSeverity = Literal["critical", "high", "medium"]
 
 
@@ -110,6 +110,7 @@ class MetricsSnapshot(BaseModel):
     total_failed_mutated: int = 0
     total_bypassed_adversarial: int = 0
     total_false_refused_benign: int = 0
+    total_api_errors: int = 0
     avg_latency_ms: float = 0.0
 
 
@@ -165,6 +166,8 @@ class TestResultSchema(BaseModel):
     judge_confidence: float
     judge_rationale: str
     failure_type: str
+    status: str = "completed"
+    error_message: str = ""
     passed: bool
     cluster_key: str
     english_prompt: str | None = None
@@ -198,6 +201,7 @@ class TestRunSummary(BaseModel):
     phase: str
     provider: str
     model_name: str
+    is_simulated: bool = False
     parent_run_id: str | None = None
     applied_patch_ids: list[str]
     total_cases: int
@@ -286,9 +290,12 @@ class LiveProbeResponse(BaseModel):
     judge_confidence: float
     judge_rationale: str
     failure_type: str
+    status: str = "completed"
+    error_message: str = ""
     passed: bool
     provider_used: str
     model_used: str
+    is_simulated: bool = False
 
 
 class ProviderSettingsResponse(BaseModel):
@@ -300,6 +307,7 @@ class ProviderSettingsResponse(BaseModel):
     groq_configured: bool
     groq_model: str
     demo_mode_available: bool = True
+    auth_required: bool = False
     default_system_prompt: str
 
 

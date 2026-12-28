@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     app_name: str = "BhashaGuard"
     app_version: str = "1.0.0"
 
+    # Optional API key guarding mutating/run endpoints (env: BHASHAGUARD_API_KEY).
+    # Leave blank for frictionless local demo setup; set before public deployment.
+    bhashaguard_api_key: str = ""
+
     # LLM Adapter settings: demo | gemini | openai | groq
     llm_provider: str = "demo"
 

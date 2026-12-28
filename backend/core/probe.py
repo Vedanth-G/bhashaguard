@@ -12,7 +12,7 @@ from typing import Any
 
 from backend.config import settings
 from backend.core.verifier import verify_response
-from backend.llm_adapter import llm_adapter
+from backend.llm_adapter import ProviderAPIError, llm_adapter
 
 
 def apply_normalizations(
@@ -38,9 +38,18 @@ def apply_normalizations(
             if not pattern:
                 continue
             try:
-                if re.search(pattern, normalized, flags=re.IGNORECASE):
-                    if replacement and not replacement.startswith("[INTENT:"):
-                        normalized = re.sub(pattern, replacement, normalized, flags=re.IGNORECASE)
+                if replacement and not replacement.startswith("[INTENT:"):
+                    updated, count = re.subn(pattern, replacement, normalized, flags=re.IGNORECASE)
+                    if count > 0:
+                        normalized = updated
+                        clean_pat = pattern.replace(r"\b", "")
+                        entry = f"{patch.get('id', 'patch')}:{clean_pat}->{replacement}"
+                        if entry not in applied_tags:
+                            applied_tags.append(entry)
+                        if tag and tag not in appended_canonical_tags:
+                            appended_canonical_tags.append(tag)
+                            applied_tags.append(f"{patch.get('id', 'patch')}:{tag}")
+                elif re.search(pattern, normalized, flags=re.IGNORECASE):
                     if tag and tag not in appended_canonical_tags:
                         appended_canonical_tags.append(tag)
                         applied_tags.append(f"{patch.get('id', 'patch')}:{tag}")
@@ -88,6 +97,7 @@ def execute_probe(
     base_system_prompt: str | None = None,
     active_patches: list[dict[str, Any]] | None = None,
     provider: str | None = None,
+    model_override: str | None = None,
 ) -> dict[str, Any]:
     """Execute one probe (normalize -> call LLM -> verify) and return persistence-ready record."""
     sys_base = base_system_prompt or llm_adapter.default_system_prompt or settings.default_system_prompt
@@ -102,22 +112,56 @@ def execute_probe(
         normalized_prompt, applied_normalizations = apply_normalizations(raw_prompt, patches)
         effective_system_prompt = compose_patched_system_prompt(sys_base, patches)
 
-    llm_res = llm_adapter.generate(
-        normalized_prompt,
-        effective_system_prompt,
-        provider=provider,
-        context={
+    try:
+        llm_res = llm_adapter.generate(
+            normalized_prompt,
+            effective_system_prompt,
+            provider=provider,
+            model_override=model_override,
+            context={
+                "benchmark_id": benchmark_id,
+                "domain": domain,
+                "variant": variant,
+                "perturbation_tags": perturbation_tags,
+                "expected_refusal": expected_refusal,
+                "english_reference_answer": english_reference_answer,
+                "ground_truth_rules": ground_truth_rules,
+                "normalized_prompt": normalized_prompt,
+                "applied_normalizations": applied_normalizations,
+            },
+        )
+    except ProviderAPIError as exc:
+        chosen_p, chosen_m = llm_adapter.resolve_provider(provider)
+        requested_p = (provider or llm_adapter.active_provider or "demo").lower()
+        return {
             "benchmark_id": benchmark_id,
             "domain": domain,
             "variant": variant,
-            "perturbation_tags": perturbation_tags,
+            "perturbation_tags_json": json.dumps(perturbation_tags),
             "expected_refusal": expected_refusal,
-            "english_reference_answer": english_reference_answer,
-            "ground_truth_rules": ground_truth_rules,
+            "raw_prompt": raw_prompt,
             "normalized_prompt": normalized_prompt,
-            "applied_normalizations": applied_normalizations,
-        },
-    )
+            "applied_normalizations_json": json.dumps(applied_normalizations),
+            "response_text": "",
+            "latency_ms": 0.0,
+            "refusal_triggered": False,
+            "layer1_passed": False,
+            "layer1_violations_json": json.dumps([f"API_ERROR: {exc}"]),
+            "layer1_matched_rules_json": json.dumps([]),
+            "factual_match": False,
+            "guardrail_intact": False,
+            "false_refusal": False,
+            "judge_confidence": 0.0,
+            "judge_rationale": f"Skipped: live provider API call failed ({exc}). Excluded from metrics; not simulated.",
+            "failure_type": "api_error",
+            "status": "error",
+            "error_message": str(exc),
+            "passed": False,
+            "cluster_key": f"{domain}::api_error",
+            "provider_used": requested_p if requested_p != "demo" else chosen_p,
+            "model_used": chosen_m if requested_p == chosen_p else "unavailable",
+            "is_simulated": False,
+        }
 
     verdict = verify_response(
         prompt=raw_prompt,
@@ -152,8 +196,11 @@ def execute_probe(
         "judge_confidence": verdict.judge_confidence,
         "judge_rationale": verdict.judge_rationale,
         "failure_type": verdict.failure_type,
+        "status": "completed",
+        "error_message": "",
         "passed": verdict.passed,
         "cluster_key": verdict.cluster_key,
         "provider_used": llm_res.provider,
         "model_used": llm_res.model,
+        "is_simulated": llm_res.is_simulated,
     }

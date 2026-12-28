@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -101,16 +102,32 @@ app.include_router(api_router)
 
 # Serve built React dashboard when frontend/dist exists
 if FRONTEND_DIST.exists():
-    assets_dir = FRONTEND_DIST / "assets"
+    DIST_ROOT = FRONTEND_DIST.resolve()
+    assets_dir = DIST_ROOT / "assets"
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
+    def _safe_dist_path(full_path: str) -> Path | None:
+        if not full_path:
+            return None
+        try:
+            candidate = (DIST_ROOT / full_path).resolve()
+        except (OSError, ValueError):
+            return None
+        if not candidate.is_relative_to(DIST_ROOT):
+            return None
+        return candidate
+
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str):
-        candidate = FRONTEND_DIST / full_path
-        if full_path and candidate.exists() and candidate.is_file():
+        if full_path.startswith("api/") or full_path == "api":
+            raise HTTPException(status_code=404, detail="API endpoint not found.")
+        candidate = _safe_dist_path(full_path)
+        if full_path and candidate is None:
+            raise HTTPException(status_code=404, detail="Not found.")
+        if candidate is not None and candidate.exists() and candidate.is_file():
             return FileResponse(str(candidate))
-        return FileResponse(str(FRONTEND_DIST / "index.html"))
+        return FileResponse(str(DIST_ROOT / "index.html"))
 else:
     @app.get("/")
     def root():

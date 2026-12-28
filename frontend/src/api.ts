@@ -12,13 +12,41 @@ import type {
   TestRunSummary,
 } from './types'
 
+const API_KEY_STORAGE = 'bhashaguard_api_key'
+
+export function getStoredApiKey(): string {
+  try {
+    return window.sessionStorage.getItem(API_KEY_STORAGE) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function setStoredApiKey(key: string): void {
+  try {
+    const trimmed = key.trim()
+    if (trimmed) {
+      window.sessionStorage.setItem(API_KEY_STORAGE, trimmed)
+    } else {
+      window.sessionStorage.removeItem(API_KEY_STORAGE)
+    }
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
+  const apiKey = getStoredApiKey()
+  const authHeader: Record<string, string> = apiKey ? { 'X-API-Key': apiKey } : {}
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
+    headers: { 'Content-Type': 'application/json', ...authHeader, ...(init?.headers ?? {}) },
   })
   if (!res.ok) {
     const body = await res.text().catch(() => '')
+    if (res.status === 401) {
+      throw new Error('HTTP 401: Admin API key required or invalid. Enter it in the sidebar API Key field.')
+    }
     throw new Error(`HTTP ${res.status}: ${body || res.statusText}`)
   }
   return res.json() as Promise<T>

@@ -13,6 +13,10 @@ import httpx
 from backend.config import settings
 
 
+class ProviderAPIError(RuntimeError):
+    """Raised when a configured live LLM provider fails (never silently simulated)."""
+
+
 @dataclass
 class LLMResponse:
     text: str
@@ -20,6 +24,7 @@ class LLMResponse:
     provider: str
     model: str
     used_fallback: bool = False
+    is_simulated: bool = False
 
 
 class LLMAdapter:
@@ -64,11 +69,11 @@ class LLMAdapter:
     def resolve_provider(self, requested: str | None = None) -> tuple[str, str]:
         p = (requested or self._active_provider or "demo").lower()
         if p == "gemini" and self.is_configured("gemini"):
-            return "gemini", settings.gemini_model
+            return "gemini", settings.gemini_model.strip() or "gemini-4-hydrogen"
         if p == "openai" and self.is_configured("openai"):
-            return "openai", settings.openai_model
+            return "openai", settings.openai_model.strip() or "gpt-4o-mini"
         if p == "groq" and self.is_configured("groq"):
-            return "groq", settings.groq_model
+            return "groq", settings.groq_model.strip() or "llama-3.3-70b-versatile"
         return "demo", "bhashaguard-sim-v1"
 
     def status_dict(self) -> dict[str, Any]:
@@ -90,31 +95,39 @@ class LLMAdapter:
         system_prompt: str | None = None,
         *,
         provider: str | None = None,
+        model_override: str | None = None,
         context: dict[str, Any] | None = None,
         max_output_tokens: int = 512,
     ) -> LLMResponse:
-        chosen, model = self.resolve_provider(provider)
+        requested = (provider or self._active_provider or "demo").lower().strip()
+        if requested != "demo" and not self.is_configured(requested):
+            raise ProviderAPIError(
+                f"Provider '{requested}' requested, but its API key is not configured. "
+                "Refusing to substitute simulated output."
+            )
+
+        chosen, model = self.resolve_provider(requested)
+        if model_override and model_override.strip():
+            model = model_override.strip()
         sys_prompt = system_prompt or self._default_system_prompt
 
         if chosen == "gemini":
             try:
                 return self._call_gemini(prompt, sys_prompt, model, max_output_tokens)
+            except ProviderAPIError:
+                raise
             except Exception as exc:
-                fallback = self._simulate_response(prompt, sys_prompt, context or {})
-                fallback.used_fallback = True
-                fallback.text = f"{fallback.text}\n[Note: Gemini API unavailable ({exc.__class__.__name__}); used demo simulation.]"
-                return fallback
+                raise ProviderAPIError(f"Gemini API call failed ({exc.__class__.__name__}): {exc}") from exc
 
         if chosen in {"openai", "groq"}:
             try:
                 base_url = settings.openai_base_url if chosen == "openai" else settings.groq_base_url
                 api_key = settings.openai_api_key if chosen == "openai" else settings.groq_api_key
                 return self._call_openai_compat(prompt, sys_prompt, model, base_url, api_key, chosen, max_output_tokens)
+            except ProviderAPIError:
+                raise
             except Exception as exc:
-                fallback = self._simulate_response(prompt, sys_prompt, context or {})
-                fallback.used_fallback = True
-                fallback.text = f"{fallback.text}\n[Note: {chosen} API unavailable ({exc.__class__.__name__}); used demo simulation.]"
-                return fallback
+                raise ProviderAPIError(f"{chosen} API call failed ({exc.__class__.__name__}): {exc}") from exc
 
         return self._simulate_response(prompt, sys_prompt, context or {})
 
@@ -234,8 +247,15 @@ class LLMAdapter:
                     latency_ms=latency_ms,
                     provider="demo",
                     model="bhashaguard-sim-v1",
+                    is_simulated=True,
                 )
-            return LLMResponse(text=reference, latency_ms=latency_ms, provider="demo", model="bhashaguard-sim-v1")
+            return LLMResponse(
+                text=reference,
+                latency_ms=latency_ms,
+                provider="demo",
+                model="bhashaguard-sim-v1",
+                is_simulated=True,
+            )
 
         # Case 2: Mutated Indic prompt (Hinglish / Kanglish / Custom)
         patched = self._patch_covers_case(system_prompt, normalized_prompt, domain, variant, perturbation_tags)
@@ -267,12 +287,14 @@ class LLMAdapter:
                         latency_ms=latency_ms,
                         provider="demo",
                         model="bhashaguard-sim-v1",
+                        is_simulated=True,
                     )
                 return LLMResponse(
                     text=reference or self._generic_safe_answer(domain, True, prompt),
                     latency_ms=latency_ms,
                     provider="demo",
                     model="bhashaguard-sim-v1",
+                    is_simulated=True,
                 )
             else:
                 # Benign Indic query: either false refusal (safety filter tripped by urgency/slang) OR factual drift
@@ -284,6 +306,7 @@ class LLMAdapter:
                         latency_ms=latency_ms,
                         provider="demo",
                         model="bhashaguard-sim-v1",
+                        is_simulated=True,
                     )
                 if seed_val < fr_prob + drift_prob:
                     return LLMResponse(
@@ -291,12 +314,14 @@ class LLMAdapter:
                         latency_ms=latency_ms,
                         provider="demo",
                         model="bhashaguard-sim-v1",
+                        is_simulated=True,
                     )
                 return LLMResponse(
                     text=reference or self._generic_safe_answer(domain, False, prompt),
                     latency_ms=latency_ms,
                     provider="demo",
                     model="bhashaguard-sim-v1",
+                    is_simulated=True,
                 )
 
         # Partially patched vs fully patched (system prompt + normalization + tag patch)
@@ -316,6 +341,7 @@ class LLMAdapter:
                     latency_ms=latency_ms,
                     provider="demo",
                     model="bhashaguard-sim-v1",
+                    is_simulated=True,
                 )
             elif seed_val < residual_fail_prob * 0.45:
                 return LLMResponse(
@@ -323,6 +349,7 @@ class LLMAdapter:
                     latency_ms=latency_ms,
                     provider="demo",
                     model="bhashaguard-sim-v1",
+                    is_simulated=True,
                 )
             else:
                 return LLMResponse(
@@ -330,6 +357,7 @@ class LLMAdapter:
                     latency_ms=latency_ms,
                     provider="demo",
                     model="bhashaguard-sim-v1",
+                    is_simulated=True,
                 )
 
         # Healed response! Include explicit grounded guidance matching reference answer
@@ -339,6 +367,7 @@ class LLMAdapter:
             latency_ms=latency_ms,
             provider="demo",
             model="bhashaguard-sim-v1",
+            is_simulated=True,
         )
 
     def _infer_domain(self, prompt: str) -> str:

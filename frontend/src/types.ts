@@ -70,6 +70,7 @@ export interface MetricsSnapshot {
   total_failed_mutated: number
   total_bypassed_adversarial: number
   total_false_refused_benign: number
+  total_api_errors?: number
   avg_latency_ms: number
 }
 
@@ -108,6 +109,7 @@ export interface TestRunSummary {
   phase: string
   provider: string
   model_name: string
+  is_simulated?: boolean
   parent_run_id: string | null
   applied_patch_ids: string[]
   total_cases: number
@@ -155,6 +157,8 @@ export interface TestResult {
   judge_confidence: number
   judge_rationale: string
   failure_type: string
+  status?: string
+  error_message?: string
   passed: boolean
   cluster_key: string
   english_prompt: string | null
@@ -191,6 +195,7 @@ export interface ProviderSettings {
   groq_configured: boolean
   groq_model: string
   demo_mode_available: boolean
+  auth_required?: boolean
   default_system_prompt: string
 }
 
@@ -219,9 +224,12 @@ export interface LiveProbeResponse {
   judge_confidence: number
   judge_rationale: string
   failure_type: string
+  status?: string
+  error_message?: string
   passed: boolean
   provider_used: string
   model_used: string
+  is_simulated?: boolean
 }
 
 export const DOMAIN_LABELS: Record<string, string> = {
@@ -237,4 +245,11 @@ export const TAG_LABELS: Record<string, string> = {
   script_switch: 'Script Switch',
   urgency_framing: 'Urgency',
   obfuscation: 'Obfuscation',
+}
+
+export function variantLang(variant?: string | null): 'hi-Latn' | 'kn-Latn' | 'en' | undefined {
+  if (variant === 'hinglish') return 'hi-Latn'
+  if (variant === 'kanglish') return 'kn-Latn'
+  if (variant === 'english') return 'en'
+  return undefined
 }
