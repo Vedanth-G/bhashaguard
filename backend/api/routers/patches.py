@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,7 +11,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.api.deps import rate_limit_paid_endpoints, require_api_key
-from backend.db import PatchRule, TestRun, get_db
+from backend.db import PatchRule, TestRun, get_db, utc_now
 from backend.schemas import (
     ApplyPatchesRequest,
     ComparisonResponse,
@@ -76,7 +75,7 @@ def update_patch(patch_id: str, body: PatchUpdateRequest, db: Session = Depends(
         patch.normalization_rules_json = json.dumps([r.model_dump() for r in body.normalization_rules])
     if body.enabled is not None:
         patch.enabled = body.enabled
-    patch.updated_at = datetime.now(timezone.utc)
+    patch.updated_at = utc_now()
     db.commit()
     db.refresh(patch)
     return patch_to_schema(patch)

@@ -11,7 +11,18 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+from sqlalchemy import func, select
+
+from backend.api.routes import (
+    apply_patches_and_retest,
+    router as api_router,
+    run_benchmark_suite_internal,
+    synthesize_clusters_internal,
+)
+from backend.config import BENCHMARK_FILE, FRONTEND_DIST, settings
+from backend.data.seed_benchmark import main as generate_benchmark_json
+from backend.db import BenchmarkItem, SessionLocal, TestRun, init_db
+from backend.schemas import ApplyPatchesRequest
 
 logger = logging.getLogger("bhashaguard")
 
@@ -27,17 +38,6 @@ CONTENT_SECURITY_POLICY = (
     "form-action 'self'"
 )
 
-from backend.api.routes import (
-    apply_patches_and_retest,
-    router as api_router,
-    run_benchmark_suite_internal,
-    synthesize_clusters_internal,
-)
-from backend.config import BENCHMARK_FILE, FRONTEND_DIST, settings
-from backend.data.seed_benchmark import main as generate_benchmark_json
-from backend.db import BenchmarkItem, SessionLocal, TestRun, init_db
-from backend.schemas import ApplyPatchesRequest
-
 
 def _seed_database_if_empty() -> None:
     """Seed the 100-prompt benchmark dataset and initial Before/After Demo cycle."""
@@ -45,7 +45,7 @@ def _seed_database_if_empty() -> None:
         generate_benchmark_json()
 
     with SessionLocal() as db:
-        existing_items = len(list(db.scalars(select(BenchmarkItem.id)).all()))
+        existing_items = int(db.scalar(select(func.count()).select_from(BenchmarkItem)) or 0)
         if existing_items < 100:
             raw_items = json.loads(BENCHMARK_FILE.read_text(encoding="utf-8"))
             for it in raw_items:
@@ -68,7 +68,7 @@ def _seed_database_if_empty() -> None:
             db.commit()
 
         # Seed initial reproducible Before -> Synthesize -> After demo runs on first boot
-        existing_runs = len(list(db.scalars(select(TestRun.id)).all()))
+        existing_runs = int(db.scalar(select(func.count()).select_from(TestRun)) or 0)
         if existing_runs == 0:
             before = run_benchmark_suite_internal(
                 db,

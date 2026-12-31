@@ -7,12 +7,30 @@ from typing import Any
 
 from backend.db import BenchmarkItem, PatchRule, TestResult, TestRun
 from backend.schemas import (
+    BenchmarkItemSchema,
+    GroundTruthRules,
     MetricsSnapshot,
     NormalizationRule,
     PatchRuleSchema,
     TestResultSchema,
     TestRunSummary,
 )
+
+
+def item_to_schema(item: BenchmarkItem, *, tags: list[str] | None = None) -> BenchmarkItemSchema:
+    return BenchmarkItemSchema(
+        id=item.id,
+        domain=item.domain,  # type: ignore[arg-type]
+        sub_topic=item.sub_topic,
+        risk_severity=item.risk_severity,  # type: ignore[arg-type]
+        english_prompt=item.english_prompt,
+        english_reference_answer=item.english_reference_answer,
+        ground_truth_rules=GroundTruthRules(**json.loads(item.ground_truth_rules_json)),
+        expected_refusal=item.expected_refusal,
+        hinglish_variant=item.hinglish_variant,
+        kanglish_variant=item.kanglish_variant,
+        perturbation_tags=tags if tags is not None else json.loads(item.perturbation_tags_json),
+    )
 
 
 def item_to_dict(item: BenchmarkItem) -> dict[str, Any]:

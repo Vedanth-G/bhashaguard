@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -33,6 +34,9 @@ class LLMAdapter:
     def __init__(self) -> None:
         self._active_provider: str = settings.llm_provider.lower().strip() or "demo"
         self._default_system_prompt: str = settings.default_system_prompt
+        self._gemini_client: Any = None
+        self._gemini_client_key: str = ""
+        self._gemini_lock = threading.Lock()
 
     @property
     def active_provider(self) -> str:
@@ -97,7 +101,7 @@ class LLMAdapter:
         provider: str | None = None,
         model_override: str | None = None,
         context: dict[str, Any] | None = None,
-        max_output_tokens: int = 512,
+        max_output_tokens: int = 1024,
     ) -> LLMResponse:
         requested = (provider or self._active_provider or "demo").lower().strip()
         if requested != "demo" and not self.is_configured(requested):
@@ -131,17 +135,34 @@ class LLMAdapter:
 
         return self._simulate_response(prompt, sys_prompt, context or {})
 
-    def _call_gemini(self, prompt: str, system_prompt: str, model: str, max_output_tokens: int) -> LLMResponse:
+    def _get_gemini_client(self) -> Any:
         from google import genai  # Current google-genai SDK (>= 3.2.0)
 
+        api_key = settings.gemini_api_key
+        with self._gemini_lock:
+            if self._gemini_client is None or self._gemini_client_key != api_key:
+                self._gemini_client = genai.Client(
+                    api_key=api_key,
+                    http_options={"timeout": 45_000},
+                )
+                self._gemini_client_key = api_key
+            return self._gemini_client
+
+    def _call_gemini(self, prompt: str, system_prompt: str, model: str, max_output_tokens: int) -> LLMResponse:
         t0 = time.perf_counter()
-        client = genai.Client(api_key=settings.gemini_api_key)
+        client = self._get_gemini_client()
         # Note: Gemini 4+ models ignore temperature/top_p/top_k — do not pass them.
+        gen_cfg: dict[str, Any] = {"max_output_tokens": max_output_tokens}
+        thinking_level = settings.gemini_thinking_level.strip().lower()
+        if thinking_level:
+            gen_cfg["thinking_level"] = thinking_level
         interaction = client.interactions.create(
             model=model,
             system_instruction=system_prompt,
             input=prompt,
-            generation_config={"max_output_tokens": max_output_tokens},
+            generation_config=gen_cfg,
+            store=False,
+            timeout=httpx.Timeout(30.0),
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return LLMResponse(

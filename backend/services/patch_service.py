@@ -5,8 +5,6 @@ from __future__ import annotations
 import json
 import uuid
 from collections import Counter
-from datetime import datetime, timezone
-
 from fastapi import HTTPException
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -14,7 +12,7 @@ from sqlalchemy.orm import Session
 from backend.core.metrics import compute_metrics
 from backend.core.patcher import synthesize_patch_for_cluster
 from backend.core.probe import execute_probe
-from backend.db import BenchmarkItem, PatchRule, TestResult, TestRun
+from backend.db import BenchmarkItem, PatchRule, TestResult, TestRun, utc_now
 from backend.llm_adapter import llm_adapter
 from backend.schemas import ApplyPatchesRequest, ComparisonResponse
 from backend.services.benchmark_service import build_comparison
@@ -72,7 +70,7 @@ def synthesize_clusters(
             existing.system_prompt_rule = synth["system_prompt_rule"]
             existing.normalization_rules_json = json.dumps(synth["normalization_rules"])
             existing.description = synth["description"]
-            existing.updated_at = datetime.now(timezone.utc)
+            existing.updated_at = utc_now()
             created_or_updated.append(existing)
         else:
             rule = PatchRule(
@@ -198,7 +196,7 @@ def apply_patches_and_retest(body: ApplyPatchesRequest, db: Session) -> Comparis
         metrics_json=json.dumps(metrics),
         total_cases=len(new_results),
         notes=f"Closed-loop retest ({body.retest_mode}) from {source_run.id}.",
-        created_at=datetime.now(timezone.utc),
+        created_at=utc_now(),
     )
     db.add(after_run)
     db.flush()
@@ -207,7 +205,7 @@ def apply_patches_and_retest(body: ApplyPatchesRequest, db: Session) -> Comparis
     for p in patches:
         p.times_applied += 1
         p.verified_fix_count = healed_by_cluster.get(p.cluster_key, p.verified_fix_count)
-        p.updated_at = datetime.now(timezone.utc)
+        p.updated_at = utc_now()
 
     db.commit()
     db.refresh(after_run)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.api.deps import require_api_key
@@ -19,9 +19,9 @@ router = APIRouter(tags=["system"])
 
 @router.get("/health")
 def health(db: Session = Depends(get_db)) -> dict[str, Any]:
-    bench_count = len(list(db.scalars(select(BenchmarkItem.id)).all()))
-    runs_count = len(list(db.scalars(select(TestRun.id)).all()))
-    patches_count = len(list(db.scalars(select(PatchRule.id)).all()))
+    bench_count = int(db.scalar(select(func.count()).select_from(BenchmarkItem)) or 0)
+    runs_count = int(db.scalar(select(func.count()).select_from(TestRun)) or 0)
+    patches_count = int(db.scalar(select(func.count()).select_from(PatchRule)) or 0)
     return {
         "status": "ok",
         "app": "BhashaGuard",

@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-4-hydrogen"
     gemini_judge_model: str = "gemini-3.5-flash-lite"
+    gemini_thinking_level: str = ""  # Optional: minimal | low | medium | high | xhigh (model-dependent)
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"

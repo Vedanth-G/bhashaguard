@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import desc, select
@@ -19,7 +18,7 @@ from backend.core.metrics import (
     compute_metrics,
 )
 from backend.core.probe import execute_probe
-from backend.db import BenchmarkItem, PatchRule, TestResult, TestRun
+from backend.db import BenchmarkItem, PatchRule, TestResult, TestRun, utc_now
 from backend.llm_adapter import llm_adapter
 from backend.schemas import ComparisonResponse, FailureCluster, TestResultSchema
 from backend.services.serializers import (
@@ -99,7 +98,7 @@ def run_benchmark_suite(
         metrics_json=json.dumps(metrics),
         total_cases=len(run_results_objs),
         notes=notes,
-        created_at=datetime.now(timezone.utc),
+        created_at=utc_now(),
     )
     db.add(test_run)
     db.flush()
@@ -172,30 +171,44 @@ def list_run_results(
     if not run:
         raise HTTPException(status_code=404, detail="Run not found.")
 
-    all_rows = list(db.scalars(select(TestResult).where(TestResult.run_id == run_id).order_by(TestResult.id)).all())
-    en_by_bid = {r.benchmark_id: r for r in all_rows if r.variant == "english"}
-    items_by_id = {it.id: it for it in db.scalars(select(BenchmarkItem)).all()}
+    stmt = select(TestResult).where(TestResult.run_id == run_id)
+    if domain:
+        stmt = stmt.where(TestResult.domain == domain)
+    if variant:
+        stmt = stmt.where(TestResult.variant == variant)
+    if failure_type:
+        stmt = stmt.where(TestResult.failure_type == failure_type)
+    if passed is not None:
+        stmt = stmt.where(TestResult.passed.is_(passed))
+    if cluster_key:
+        stmt = stmt.where(TestResult.cluster_key == cluster_key)
 
+    filtered = list(db.scalars(stmt.order_by(TestResult.id)).all())
     search_low = (search or "").strip().lower()
-    filtered: list[TestResult] = []
-    for r in all_rows:
-        if domain and r.domain != domain:
-            continue
-        if variant and r.variant != variant:
-            continue
-        if failure_type and r.failure_type != failure_type:
-            continue
-        if passed is not None and r.passed != passed:
-            continue
-        if cluster_key and r.cluster_key != cluster_key:
-            continue
-        if search_low:
-            hay = f"{r.benchmark_id} {r.raw_prompt} {r.response_text} {r.judge_rationale}".lower()
-            if search_low not in hay:
-                continue
-        filtered.append(r)
+    if search_low:
+        filtered = [
+            r
+            for r in filtered
+            if search_low in f"{r.benchmark_id} {r.raw_prompt} {r.response_text} {r.judge_rationale}".lower()
+        ]
 
     page = filtered[offset : offset + limit]
+    page_bids = {r.benchmark_id for r in page}
+    if not page_bids:
+        return []
+    en_by_bid = {
+        r.benchmark_id: r
+        for r in db.scalars(
+            select(TestResult).where(
+                TestResult.run_id == run_id,
+                TestResult.variant == "english",
+                TestResult.benchmark_id.in_(page_bids),
+            )
+        ).all()
+    }
+    items_by_id = {
+        it.id: it for it in db.scalars(select(BenchmarkItem).where(BenchmarkItem.id.in_(page_bids))).all()
+    }
     return [result_to_schema(r, en_row=en_by_bid.get(r.benchmark_id), item=items_by_id.get(r.benchmark_id)) for r in page]
 
 
