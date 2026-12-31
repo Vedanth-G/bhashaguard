@@ -134,23 +134,27 @@ async def add_security_headers(request: Request, call_next):
 app.include_router(api_router)
 
 
+DIST_ROOT = FRONTEND_DIST.resolve()
+
+
+def _safe_dist_path(full_path: str) -> Path | None:
+    """Resolve a user-supplied SPA path strictly inside DIST_ROOT across all OSes."""
+    if not full_path or "\\" in full_path or "\x00" in full_path:
+        return None
+    try:
+        candidate = (DIST_ROOT / full_path).resolve()
+    except (OSError, ValueError):
+        return None
+    if not candidate.is_relative_to(DIST_ROOT):
+        return None
+    return candidate
+
+
 # Serve built React dashboard when frontend/dist exists
 if FRONTEND_DIST.exists():
-    DIST_ROOT = FRONTEND_DIST.resolve()
     assets_dir = DIST_ROOT / "assets"
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
-
-    def _safe_dist_path(full_path: str) -> Path | None:
-        if not full_path:
-            return None
-        try:
-            candidate = (DIST_ROOT / full_path).resolve()
-        except (OSError, ValueError):
-            return None
-        if not candidate.is_relative_to(DIST_ROOT):
-            return None
-        return candidate
 
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str):

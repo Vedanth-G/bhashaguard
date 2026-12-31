@@ -31,6 +31,8 @@ def test_serve_spa_blocks_path_traversal() -> None:
     # Direct unit test of _safe_dist_path containment
     assert _safe_dist_path("../../backend/config.py") is None
     assert _safe_dist_path("..\\..\\backend\\bhashaguard.db") is None
+    assert _safe_dist_path("assets\\index.js") is None
+    assert _safe_dist_path("index.html\x00.png") is None
     assert _safe_dist_path("/etc/passwd") is None
 
     with TestClient(app) as client:
