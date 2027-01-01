@@ -11,8 +11,8 @@ jobs:
     name: Backend Tests & Coverage (pytest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
@@ -24,10 +24,10 @@ jobs:
       - name: Run pytest with coverage (uses temporary SQLite DB)
         env:
           LLM_PROVIDER: demo
-        run: pytest -v --cov=backend --cov-report=term-missing --cov-report=xml
+        run: python -m pytest -v --cov=backend --cov-report=term-missing --cov-report=xml
       - name: Upload coverage XML artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-coverage
           path: coverage.xml
@@ -39,10 +39,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend dependencies
