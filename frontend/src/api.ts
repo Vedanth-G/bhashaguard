@@ -13,6 +13,12 @@ import type {
 } from './types'
 
 const API_KEY_STORAGE = 'bhashaguard_api_key'
+const API_BASE = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '').replace(/\/api$/, '')
+
+function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path
+  return `${API_BASE}${path}`
+}
 
 export function getStoredApiKey(): string {
   try {
@@ -38,7 +44,7 @@ export function setStoredApiKey(key: string): void {
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const apiKey = getStoredApiKey()
   const authHeader: Record<string, string> = apiKey ? { 'X-API-Key': apiKey } : {}
-  const res = await fetch(url, {
+  const res = await fetch(resolveApiUrl(url), {
     ...init,
     headers: { 'Content-Type': 'application/json', ...authHeader, ...(init?.headers ?? {}) },
   })

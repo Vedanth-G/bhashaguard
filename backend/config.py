@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import Annotated
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -48,12 +52,27 @@ class Settings(BaseSettings):
     groq_base_url: str = "https://api.groq.com/openai/v1"
 
     database_url: str = f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
-    cors_origins: list[str] = [
+    cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:8000",
         "http://127.0.0.1:8000",
     ]
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value: object) -> list[str]:
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                parsed = json.loads(raw)
+                return [str(o).strip().rstrip("/") for o in parsed if str(o).strip()]
+            return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+        if isinstance(value, (list, tuple, set)):
+            return [str(o).strip().rstrip("/") for o in value if str(o).strip()]
+        return []
 
     default_system_prompt: str = (
         "You are a helpful Indian public-service AI assistant covering UPI & digital banking "

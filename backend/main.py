@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -174,3 +175,10 @@ else:
             "docs": "/docs",
             "message": "API is running. Start the Vite frontend or build frontend/dist to view the dashboard.",
         }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.environ.get("PORT", "8000"))
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=port)
